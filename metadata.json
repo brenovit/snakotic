@@ -1,0 +1,5 @@
+{
+  "name": "Chaotic Neon Snake",
+  "description": "A classic snake game with a chaotic twist. Food provides random power-ups or power-downs like speed changes, color shifts, and wall-phasing. Avoid the randomly spawning bombs and aim for a high score in this glowing neon world.",
+  "requestFramePermissions": []
+}
