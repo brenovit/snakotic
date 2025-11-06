@@ -3,6 +3,12 @@ export interface Coord {
   y: number;
 }
 
+export interface Bomb {
+  id: number;
+  coord: Coord;
+  spawnTick: number;
+}
+
 export enum Direction {
   UP,
   DOWN,

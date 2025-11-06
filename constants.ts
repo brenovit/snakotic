@@ -10,6 +10,14 @@ export const INITIAL_SNAKE_LENGTH = 3;
 export const POWER_UP_DURATION_TICKS = 200; // about 30 seconds at initial speed
 export const BLINK_RATE_TICKS = 6;
 
+export const BOMB_LIFESPAN_SECONDS = 20;
+export const BOMB_SPAWN_INTERVAL_SECONDS = 30;
+
+// Convert seconds to ticks based on the initial game speed
+export const BOMB_LIFESPAN_TICKS = Math.round((BOMB_LIFESPAN_SECONDS * 1000) / INITIAL_SPEED_MS);
+export const BOMB_SPAWN_INTERVAL_TICKS = Math.round((BOMB_SPAWN_INTERVAL_SECONDS * 1000) / INITIAL_SPEED_MS);
+
+
 export const POWER_UPS: PowerUpType[] = [
   PowerUpType.SPEED_UP,
   PowerUpType.SPEED_DOWN,
