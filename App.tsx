@@ -242,7 +242,7 @@ const gameReducer = (state: GameState, action: GameAction): GameState => {
 
 // --- CUSTOM HOOKS ---
 const useInterval = (callback: () => void, delay: number | null) => {
-    const savedCallback = useRef<() => void>();
+    const savedCallback = useRef<() => void | undefined>(undefined);
 
     useEffect(() => {
         savedCallback.current = callback;
@@ -417,7 +417,7 @@ const GameOverOverlay: React.FC<{ score: number; onRestart: () => void; }> = ({ 
 const StartOverlay: React.FC<{ onStart: () => void; }> = ({ onStart }) => (
     <div className="absolute inset-0 bg-black bg-opacity-70 flex flex-col items-center justify-center text-center backdrop-blur-sm">
         {/* Fix: The theme() function in Tailwind arbitrary values should not have its argument quoted. */}
-        <h2 className="text-4xl sm:text-5xl text-cyan-400 [text-shadow:0_0_10px_theme(colors.cyan.400)] mb-6">SNAKOTHIC</h2>
+        <h2 className="text-4xl sm:text-5xl text-cyan-400 [text-shadow:0_0_10px_theme(colors.cyan.400)] mb-6">SNAKOTIC</h2>
         <p className="text-lg text-white [text-shadow:0_0_5px_theme(colors.white)] mb-8">Use arrow keys / WASD or on-screen controls</p>
         <button onClick={onStart} className="px-8 py-4 bg-lime-500 text-black font-bold rounded-lg border-2 border-lime-300 shadow-[0_0_15px_theme(colors.lime.400)] hover:bg-lime-400 hover:shadow-[0_0_20px_theme(colors.lime.300)] transition-all text-2xl animate-pulse">START</button>
     </div>
@@ -458,6 +458,44 @@ const App: React.FC = () => {
         state.status === GameStatus.PLAYING ? state.speed : null
     );
 
+    // --- SWIPE HANDLERS ---
+    const touchStart = useRef<Coord | null>(null);
+    const touchEnd = useRef<Coord | null>(null);
+    const minSwipeDistance = 30;
+
+    const onTouchStart = (e: React.TouchEvent) => {
+        touchEnd.current = null; 
+        touchStart.current = {
+            x: e.targetTouches[0].clientX,
+            y: e.targetTouches[0].clientY
+        };
+    };
+
+    const onTouchMove = (e: React.TouchEvent) => {
+        touchEnd.current = {
+            x: e.targetTouches[0].clientX,
+            y: e.targetTouches[0].clientY
+        };
+    };
+
+    const onTouchEnd = () => {
+        if (!touchStart.current || !touchEnd.current) return;
+        
+        const distanceX = touchStart.current.x - touchEnd.current.x;
+        const distanceY = touchStart.current.y - touchEnd.current.y;
+        const isHorizontal = Math.abs(distanceX) > Math.abs(distanceY);
+
+        if (isHorizontal) {
+             if (Math.abs(distanceX) < minSwipeDistance) return;
+             if (distanceX > 0) dispatch({ type: 'CHANGE_DIRECTION', payload: Direction.LEFT });
+             else dispatch({ type: 'CHANGE_DIRECTION', payload: Direction.RIGHT });
+        } else {
+             if (Math.abs(distanceY) < minSwipeDistance) return;
+             if (distanceY > 0) dispatch({ type: 'CHANGE_DIRECTION', payload: Direction.UP });
+             else dispatch({ type: 'CHANGE_DIRECTION', payload: Direction.DOWN });
+        }
+    };
+
     // Fix: The theme() function for Tailwind CSS, when used in `className` for arbitrary values,
     // should not have its argument quoted. This refactors the code to use the correct syntax
     // and generate CSS variables for the neon colors.
@@ -471,7 +509,7 @@ const App: React.FC = () => {
             <header className="w-full max-w-6xl text-center mb-4">
                 {/* Fix: The theme() function in Tailwind arbitrary values should not have its argument quoted. */}
                 <h1 className={`text-3xl md:text-4xl [text-shadow:0_0_10px_theme(colors.${state.snakeColor}.500)] text-${state.snakeColor}-500 transition-colors duration-500`}>
-                  Snakothic
+                  Snakotic
                 </h1>
             </header>
             
@@ -482,7 +520,12 @@ const App: React.FC = () => {
                         <div className={`text-${state.snakeColor}-400 [text-shadow:0_0_5px_theme(colors.${state.snakeColor}.400)]`}>SCORE: {state.score}</div>
                         <div className="text-yellow-400 [text-shadow:0_0_5px_theme(colors.yellow.400)]">HIGH: {state.highScore}</div>
                     </div>
-                    <div className="relative">
+                    <div 
+                        className={`relative ${state.status === GameStatus.PLAYING ? 'touch-none' : ''}`}
+                        onTouchStart={onTouchStart}
+                        onTouchMove={onTouchMove}
+                        onTouchEnd={onTouchEnd}
+                    >
                         <GameBoard state={state} />
                         {state.status === GameStatus.READY && <StartOverlay onStart={() => dispatch({ type: 'START_GAME' })} />}
                         {state.status === GameStatus.GAME_OVER && <GameOverOverlay score={state.score} onRestart={() => dispatch({ type: 'START_GAME' })} />}
