@@ -1,7 +1,7 @@
 class AudioService {
     private audioContext: AudioContext | null = null;
 
-    private initialize() {
+    public initialize() {
         if (!this.audioContext) {
             this.audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
         }

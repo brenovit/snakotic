@@ -70,6 +70,7 @@ const gameReducer = (state: GameState, action: GameAction): GameState => {
     switch (action.type) {
         case 'START_GAME':
             if (state.status === GameStatus.PLAYING) return state;
+            audioService.initialize();
             return { ...createInitialState(), status: GameStatus.PLAYING, highScore: state.highScore };
 
         case 'CHANGE_DIRECTION': {
