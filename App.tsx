@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useReducer, useCallback, useRef } from 'react';
 import { Coord, Direction, GameStatus, PowerUpType, ActivePowerUp, Bomb } from './types';
 import { GRID_SIZE, INITIAL_SPEED_MS, POWER_UPS, POWER_UP_DURATION_TICKS, BLINK_RATE_TICKS, MAX_SPEED_MS, MIN_SPEED_MS, SPEED_CHANGE_MS, NEON_COLORS, INITIAL_SNAKE_LENGTH, BOMB_LIFESPAN_TICKS, BOMB_SPAWN_INTERVAL_TICKS } from './constants';
@@ -33,13 +34,16 @@ interface GameState {
     activePowerUps: ActivePowerUp[];
     snakeColor: string;
     tick: number; // a counter for timed effects
+    isMusicMuted: boolean;
 }
 
 type GameAction =
     | { type: 'START_GAME' }
     | { type: 'CHANGE_DIRECTION'; payload: Direction }
     | { type: 'GAME_TICK' }
-    | { type: 'RESET' };
+    | { type: 'RESET' }
+    | { type: 'TOGGLE_PAUSE' }
+    | { type: 'TOGGLE_MUTE' };
 
 const createInitialState = (): GameState => {
     const startSnake: Coord[] = [];
@@ -63,6 +67,7 @@ const createInitialState = (): GameState => {
         activePowerUps: [],
         snakeColor: 'cyan',
         tick: 0,
+        isMusicMuted: false,
     };
 };
 
@@ -71,7 +76,22 @@ const gameReducer = (state: GameState, action: GameAction): GameState => {
         case 'START_GAME':
             if (state.status === GameStatus.PLAYING) return state;
             audioService.initialize();
-            return { ...createInitialState(), status: GameStatus.PLAYING, highScore: state.highScore };
+            audioService.startMusic();
+            return { 
+                ...createInitialState(), 
+                status: GameStatus.PLAYING, 
+                highScore: state.highScore,
+                isMusicMuted: state.isMusicMuted
+            };
+
+        case 'TOGGLE_PAUSE':
+            if (state.status === GameStatus.PLAYING) return { ...state, status: GameStatus.PAUSED };
+            if (state.status === GameStatus.PAUSED) return { ...state, status: GameStatus.PLAYING };
+            return state;
+
+        case 'TOGGLE_MUTE':
+            const isMuted = audioService.toggleMute();
+            return { ...state, isMusicMuted: isMuted };
 
         case 'CHANGE_DIRECTION': {
             if (state.status !== GameStatus.PLAYING) return state;
@@ -136,6 +156,7 @@ const gameReducer = (state: GameState, action: GameAction): GameState => {
                 if (newHead.y >= GRID_SIZE) newHead.y = 0;
             } else if (newHead.x < 0 || newHead.x >= GRID_SIZE || newHead.y < 0 || newHead.y >= GRID_SIZE) {
                 audioService.playGameOverSound();
+                audioService.stopMusic();
                 const newHighScore = Math.max(state.highScore, score);
                 localStorage.setItem('snakeHighScore', String(newHighScore));
                 return { ...state, status: GameStatus.GAME_OVER, highScore: newHighScore };
@@ -150,6 +171,7 @@ const gameReducer = (state: GameState, action: GameAction): GameState => {
             if (isSelfCollision || isBombCollision) {
                  if (isBombCollision) audioService.playBombSound();
                  else audioService.playGameOverSound();
+                 audioService.stopMusic();
                  const newHighScore = Math.max(state.highScore, score);
                  localStorage.setItem('snakeHighScore', String(newHighScore));
                  return { ...state, status: GameStatus.GAME_OVER, highScore: newHighScore, bombs: liveBombs };
@@ -233,6 +255,7 @@ const gameReducer = (state: GameState, action: GameAction): GameState => {
         }
         
         case 'RESET':
+          audioService.stopMusic();
           return createInitialState();
 
         default:
@@ -407,7 +430,7 @@ const ArrowPad: React.FC<{ onDirectionChange: (dir: Direction) => void }> = ({ o
 
 
 const GameOverOverlay: React.FC<{ score: number; onRestart: () => void; }> = ({ score, onRestart }) => (
-    <div className="absolute inset-0 bg-black bg-opacity-70 flex flex-col items-center justify-center text-center backdrop-blur-sm">
+    <div className="absolute inset-0 bg-black bg-opacity-70 flex flex-col items-center justify-center text-center backdrop-blur-sm z-10">
         {/* Fix: The theme() function in Tailwind arbitrary values should not have its argument quoted. */}
         <h2 className="text-5xl text-red-500 [text-shadow:0_0_10px_theme(colors.red.500)] mb-4">GAME OVER</h2>
         <p className="text-2xl text-white [text-shadow:0_0_5px_theme(colors.white)] mb-8">Final Score: {score}</p>
@@ -416,11 +439,19 @@ const GameOverOverlay: React.FC<{ score: number; onRestart: () => void; }> = ({ 
 );
 
 const StartOverlay: React.FC<{ onStart: () => void; }> = ({ onStart }) => (
-    <div className="absolute inset-0 bg-black bg-opacity-70 flex flex-col items-center justify-center text-center backdrop-blur-sm">
+    <div className="absolute inset-0 bg-black bg-opacity-70 flex flex-col items-center justify-center text-center backdrop-blur-sm z-10">
         {/* Fix: The theme() function in Tailwind arbitrary values should not have its argument quoted. */}
         <h2 className="text-4xl sm:text-5xl text-cyan-400 [text-shadow:0_0_10px_theme(colors.cyan.400)] mb-6">SNAKOTIC</h2>
         <p className="text-lg text-white [text-shadow:0_0_5px_theme(colors.white)] mb-8">Use arrow keys / WASD or on-screen controls</p>
         <button onClick={onStart} className="px-8 py-4 bg-lime-500 text-black font-bold rounded-lg border-2 border-lime-300 shadow-[0_0_15px_theme(colors.lime.400)] hover:bg-lime-400 hover:shadow-[0_0_20px_theme(colors.lime.300)] transition-all text-2xl animate-pulse">START</button>
+    </div>
+);
+
+const PauseOverlay: React.FC<{ onResume: () => void; }> = ({ onResume }) => (
+    <div className="absolute inset-0 bg-black bg-opacity-70 flex flex-col items-center justify-center text-center backdrop-blur-sm z-10">
+        {/* Fix: The theme() function in Tailwind arbitrary values should not have its argument quoted. */}
+        <h2 className="text-5xl text-yellow-400 [text-shadow:0_0_10px_theme(colors.yellow.400)] mb-8 tracking-widest">PAUSED</h2>
+        <button onClick={onResume} className="px-8 py-4 bg-yellow-500 text-black font-bold rounded-lg border-2 border-yellow-300 shadow-[0_0_15px_theme(colors.yellow.400)] hover:bg-yellow-400 hover:shadow-[0_0_20px_theme(colors.yellow.300)] transition-all text-xl">RESUME</button>
     </div>
 );
 
@@ -439,7 +470,14 @@ const App: React.FC = () => {
             case ' ': e.preventDefault();
                 if(state.status === GameStatus.READY || state.status === GameStatus.GAME_OVER) {
                     dispatch({ type: 'START_GAME' });
+                } else if (state.status === GameStatus.PLAYING || state.status === GameStatus.PAUSED) {
+                    dispatch({ type: 'TOGGLE_PAUSE' });
                 }
+                return;
+            case 'm':
+            case 'M':
+                e.preventDefault();
+                dispatch({ type: 'TOGGLE_MUTE' });
                 return;
             default: return;
         }
@@ -507,11 +545,16 @@ const App: React.FC = () => {
 
     return (
         <div className={`min-h-screen bg-black flex flex-col items-center justify-center p-4 text-white ${neonColorVarsClasses}`}>
-            <header className="w-full max-w-6xl text-center mb-4">
+            <header className="w-full max-w-6xl text-center mb-4 relative">
                 {/* Fix: The theme() function in Tailwind arbitrary values should not have its argument quoted. */}
                 <h1 className={`text-3xl md:text-4xl [text-shadow:0_0_10px_theme(colors.${state.snakeColor}.500)] text-${state.snakeColor}-500 transition-colors duration-500`}>
                   Snakotic
                 </h1>
+                {state.isMusicMuted && (
+                   <div className="absolute right-0 top-1/2 -translate-y-1/2 text-xs text-gray-500 border border-gray-700 rounded px-2 py-1">
+                       MUSIC OFF
+                   </div>
+                )}
             </header>
             
             <main className="w-full max-w-6xl mx-auto flex flex-col md:flex-row justify-center">
@@ -529,6 +572,7 @@ const App: React.FC = () => {
                     >
                         <GameBoard state={state} />
                         {state.status === GameStatus.READY && <StartOverlay onStart={() => dispatch({ type: 'START_GAME' })} />}
+                        {state.status === GameStatus.PAUSED && <PauseOverlay onResume={() => dispatch({ type: 'TOGGLE_PAUSE' })} />}
                         {state.status === GameStatus.GAME_OVER && <GameOverOverlay score={state.score} onRestart={() => dispatch({ type: 'START_GAME' })} />}
                     </div>
                 </div>
@@ -549,7 +593,7 @@ const App: React.FC = () => {
 
 
              <footer className="text-gray-600 text-xs mt-4 text-center">
-                Use Arrow Keys, WASD, or on-screen controls. Space to start/restart.
+                Use Arrow Keys, WASD, or on-screen controls. Space to start/pause. M to Mute Music.
             </footer>
         </div>
     );

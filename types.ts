@@ -1,3 +1,4 @@
+
 export interface Coord {
   x: number;
   y: number;
@@ -19,6 +20,7 @@ export enum Direction {
 export enum GameStatus {
   READY,
   PLAYING,
+  PAUSED,
   GAME_OVER,
 }
 
